@@ -1,73 +1,89 @@
 /**
  * ClientesPage.jsx
- * Página principal del módulo de Gestión de Clientes.
- * Maneja todo el estado CRUD: crear, listar, editar y eliminar clientes.
+ * Página principal del módulo de Gestión de Clientes de JCELL.
+ * Conectada a la API REST para operaciones CRUD reales con MySQL.
+ *
+ * @author  Camilo
+ * @version 1.0
+ * @project JCELL Frontend
  */
-import { useState } from "react";
+
+import { useState, useEffect } from "react";
 import { UserPlus } from "lucide-react";
 import ClienteList from "../components/clientes/ClienteList";
 import ClienteForm from "../components/clientes/ClienteForm";
-import { clientesIniciales } from "../data/clientesData";
+import { getAll, crear, actualizar, eliminar } from "../api";
 
 const ClientesPage = () => {
-  const [clientes, setClientes] = useState(clientesIniciales);
+  const [clientes, setClientes] = useState([]);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [clienteEditar, setClienteEditar] = useState(null);
-  const [proximoId, setProximoId] = useState(clientesIniciales.length + 1);
+  const [cargando, setCargando] = useState(true);
 
-  // Abre el formulario en modo creación
+  // Carga los clientes desde la API al montar el componente
+  useEffect(() => {
+    cargarClientes();
+  }, []);
+
+  const cargarClientes = async () => {
+    try {
+      setCargando(true);
+      const datos = await getAll("clientes");
+      setClientes(datos);
+    } catch (error) {
+      console.error("Error al cargar clientes:", error);
+    } finally {
+      setCargando(false);
+    }
+  };
+
   const handleAbrirFormulario = () => {
     setClienteEditar(null);
     setMostrarFormulario(true);
   };
 
-  // Cierra el formulario
   const handleCerrarFormulario = () => {
     setMostrarFormulario(false);
     setClienteEditar(null);
   };
 
-  // Abre el formulario en modo edición con los datos del cliente
   const handleEditarCliente = (cliente) => {
     setClienteEditar(cliente);
     setMostrarFormulario(true);
   };
 
-  // Guarda: crea un cliente nuevo o actualiza uno existente
-  const handleGuardarCliente = (datosFormulario) => {
-    if (clienteEditar) {
-      // Modo edición: reemplaza el cliente con el mismo ID
-      setClientes((prev) =>
-        prev.map((c) =>
-          c.id === clienteEditar.id ? { ...c, ...datosFormulario } : c
-        )
-      );
-    } else {
-      // Modo creación: agrega el nuevo cliente con ID y fecha de hoy
-      const nuevoCliente = {
-        id: proximoId,
-        ...datosFormulario,
-        fechaRegistro: new Date().toISOString().split("T")[0],
-      };
-      setClientes((prev) => [...prev, nuevoCliente]);
-      setProximoId((prev) => prev + 1);
+  // Guarda: crea o actualiza según el modo
+  const handleGuardarCliente = async (datosFormulario) => {
+    try {
+      if (clienteEditar) {
+        await actualizar("clientes", clienteEditar.id, datosFormulario);
+      } else {
+        await crear("clientes", datosFormulario);
+      }
+      await cargarClientes();
+      handleCerrarFormulario();
+    } catch (error) {
+      console.error("Error al guardar cliente:", error);
     }
-    handleCerrarFormulario();
   };
 
   // Elimina un cliente tras confirmación
-  const handleEliminarCliente = (id) => {
+  const handleEliminarCliente = async (id) => {
     const confirmar = window.confirm(
       "¿Estás seguro de que deseas eliminar este cliente?"
     );
     if (confirmar) {
-      setClientes((prev) => prev.filter((c) => c.id !== id));
+      try {
+        await eliminar("clientes", id);
+        await cargarClientes();
+      } catch (error) {
+        console.error("Error al eliminar cliente:", error);
+      }
     }
   };
 
   return (
     <div className="page-container">
-      {/* Encabezado del módulo */}
       <div className="page-header">
         <div className="page-title">
           <h1>Gestión de Clientes</h1>
@@ -81,14 +97,19 @@ const ClientesPage = () => {
         </button>
       </div>
 
-      {/* Lista con búsqueda */}
-      <ClienteList
-        clientes={clientes}
-        onEditar={handleEditarCliente}
-        onEliminar={handleEliminarCliente}
-      />
+      {/* Indicador de carga */}
+      {cargando ? (
+        <div className="empty-state">
+          <p>Cargando clientes...</p>
+        </div>
+      ) : (
+        <ClienteList
+          clientes={clientes}
+          onEditar={handleEditarCliente}
+          onEliminar={handleEliminarCliente}
+        />
+      )}
 
-      {/* Formulario modal (visible solo cuando mostrarFormulario es true) */}
       {mostrarFormulario && (
         <ClienteForm
           clienteEditar={clienteEditar}
